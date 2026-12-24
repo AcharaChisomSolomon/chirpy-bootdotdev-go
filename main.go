@@ -1,13 +1,13 @@
 package main
 
-
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"strings"
 	"sync/atomic"
 )
-
 
 type apiConfig struct {
 	fileserverHits atomic.Int32
@@ -27,7 +27,6 @@ func (cfg *apiConfig) resetMetrics() http.Handler {
 	})
 }
 
-
 func main() {
 	apicfg := apiConfig{}
 	port := "8080"
@@ -40,12 +39,9 @@ func main() {
 		"/app/",
 		apicfg.middlewareMetricsInc(filehandler),
 	)
-	mux.Handle(
-		"POST /reset",
-		apicfg.resetMetrics(),
-	)
+
 	mux.HandleFunc(
-		"GET /healthz",
+		"GET /api/healthz",
 		func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Add("Content-Type", "text/plain; charset=utf-8")
 			w.WriteHeader(200)
@@ -53,14 +49,100 @@ func main() {
 		},
 	)
 	mux.HandleFunc(
-		"GET /metrics",
-		func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Add("Content-Type", "text/plain; charset=utf-8")
+		"POST /api/validate_chirp", 
+		func(w http.ResponseWriter, r *http.Request) {
+			type parameters struct {
+				Body string `json:"body"`
+			}
+			type errorMessage struct {
+				Error string `json:"error"`
+			}
+			type outputParam struct {
+				Body string `json:"cleaned_body"`
+			}
+
+			decoder := json.NewDecoder(r.Body)
+			params  := parameters{}
+			err     := decoder.Decode(&params)
+			if err != nil {
+				errorMsg := errorMessage{ Error: "Something went wrong" }
+				data, err := json.Marshal(errorMsg)
+				if err != nil {
+					fmt.Printf("Error marshalling JSON: %s\n", err)
+					w.WriteHeader(500)
+					return
+				}
+				fmt.Printf("Error decoding request body: %s\n", err)
+				w.Header().Add("Content-Type", "application/json")
+				w.WriteHeader(400)
+				w.Write(data)
+				return
+			}
+
+			if len(params.Body) > 140 {
+				errorMsg := errorMessage{ Error: "Chirp is too long" }
+				data, err := json.Marshal(errorMsg)
+				if err != nil {
+					fmt.Printf("Error marshalling JSON: %s\n", err)
+					w.WriteHeader(500)
+					return
+				}
+				fmt.Println("Chirp is too long")
+				w.Header().Add("Content-Type", "application/json")
+				w.WriteHeader(400)
+				w.Write(data)
+				return
+			}
+
+			body          := params.Body
+			words         := strings.Split(body, " ")
+			cleaned_words := []string{}
+			for _, word := range words {
+				if strings.Trim(word, " ") != "" {
+					word_ := strings.ToLower(word)
+					if word_ == "kerfuffle" || word_ == "sharbert" || word_ == "fornax" {
+						cleaned_words = append(cleaned_words, "****")
+					} else {
+						cleaned_words = append(cleaned_words, word)
+					}
+				}
+			}
+			cleanedBody := strings.Join(cleaned_words, " ")
+
+			output := outputParam{ Body: cleanedBody }
+			data, err := json.Marshal(output)
+			if err != nil {
+				fmt.Printf("Error marshalling JSON: %s", err)
+				w.WriteHeader(500)
+				return
+			}
+			w.Header().Add("Content-Type", "application/json")
 			w.WriteHeader(200)
-			fmt.Fprintf(w, "Hits: %v", apicfg.fileserverHits.Load())
+			w.Write(data)
 		},
 	)
 
+	mux.Handle(
+		"POST /admin/reset",
+		apicfg.resetMetrics(),
+	)
+	mux.HandleFunc(
+		"GET /admin/metrics",
+		func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Add("Content-Type", "text/html; charset=utf-8")
+			w.WriteHeader(200)
+			fmt.Fprintf(
+				w,
+				`<html>
+					<body>
+						<h1>Welcome, Chirpy Admin</h1>
+						<p>Chirpy has been visited %d times!</p>
+					</body>
+				</html>`,
+				apicfg.fileserverHits.Load(),
+			)
+		},
+	)
 
 	server := &http.Server{
 		Handler: mux,
