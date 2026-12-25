@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 )
 
+// db = postgres://postgres:postgres@localhost:5432/chirpy
+
 type apiConfig struct {
 	fileserverHits atomic.Int32
 }
