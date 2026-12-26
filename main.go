@@ -1,18 +1,24 @@
 package main
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
+
+	"github.com/AcharaChisomSolomon/chirpy-bootdotdev-go/internal/database"
+	"github.com/joho/godotenv"
+	_ "github.com/lib/pq"
 )
 
-// db = postgres://postgres:postgres@localhost:5432/chirpy
 
 type apiConfig struct {
 	fileserverHits atomic.Int32
+	dbQueries      *database.Queries
 }
 
 func (cfg *apiConfig) middlewareMetricsInc(next http.Handler) http.Handler {
@@ -30,11 +36,20 @@ func (cfg *apiConfig) resetMetrics() http.Handler {
 }
 
 func main() {
-	apicfg := apiConfig{}
-	port := "8080"
+	godotenv.Load()
+	dbURL        := os.Getenv("DB_URL")
+	apicfg       := apiConfig{}
+	port         := "8080"
 	filepathRoot := "."
 
-	mux := http.NewServeMux()
+	db, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		fmt.Println("Could not connect to database...")
+		return
+	}
+	apicfg.dbQueries = database.New(db)
+
+	mux         := http.NewServeMux()
 	filehandler := http.StripPrefix("/app", http.FileServer(http.Dir(filepathRoot)))
 
 	mux.Handle(
@@ -42,6 +57,12 @@ func main() {
 		apicfg.middlewareMetricsInc(filehandler),
 	)
 
+	mux.HandleFunc(
+		"POST /api/users",
+		func(w http.ResponseWriter, r *http.Request) {
+
+		},
+	)
 	mux.HandleFunc(
 		"GET /api/healthz",
 		func(w http.ResponseWriter, _ *http.Request) {
