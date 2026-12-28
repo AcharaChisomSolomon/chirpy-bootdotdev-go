@@ -31,11 +31,12 @@ func main() {
 	}
 	log.Println("Database Connected!!!")
 
-	apiCfg := &apiConfig{}
-	apiCfg.platform = os.Getenv("PLATFORM")
+	apiCfg := &apiConfig{
+		platform:  os.Getenv("PLATFORM"),
+		dbQueries: database.New(db),
+	}
 	port := "8080"
 	filepathRoot := "."
-	apiCfg.dbQueries = database.New(db)
 
 	mux := http.NewServeMux()
 	filehandler := http.StripPrefix("/app", http.FileServer(http.Dir(filepathRoot)))
@@ -44,7 +45,7 @@ func main() {
 
 	mux.HandleFunc("POST /api/users", apiCfg.handleUsersCreate)
 	mux.HandleFunc("GET /api/healthz", handleReadiness)
-	mux.HandleFunc("POST /api/validate_chirp", handleChirpsValidate)
+	mux.HandleFunc("POST /api/chirps", apiCfg.handleChirpsCreate)
 
 	mux.HandleFunc("POST /admin/reset", apiCfg.handleReset)
 	mux.HandleFunc("GET /admin/metrics", apiCfg.handleMetrics)
