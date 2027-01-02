@@ -44,6 +44,7 @@ func main() {
 	mux.Handle("/app/", apiCfg.middlewareMetricsInc(filehandler))
 
 	mux.HandleFunc("POST /api/users", apiCfg.handleUsersCreate)
+	mux.HandleFunc("POST /api/login", apiCfg.handleUsersLogin)
 	mux.HandleFunc("GET /api/healthz", handleReadiness)
 	mux.HandleFunc("POST /api/chirps", apiCfg.handleChirpsCreate)
 	mux.HandleFunc("GET  /api/chirps", apiCfg.handleGetChirps)

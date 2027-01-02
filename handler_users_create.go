@@ -5,12 +5,15 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AcharaChisomSolomon/chirpy-bootdotdev-go/internal/auth"
+	"github.com/AcharaChisomSolomon/chirpy-bootdotdev-go/internal/database"
 	"github.com/google/uuid"
 )
 
 func (cfg *apiConfig) handleUsersCreate(w http.ResponseWriter, r *http.Request) {
 	type parameters struct {
-		Email string `json:"email"`
+		Password string `json:"password"`
+		Email    string `json:"email"`
 	}
 	type output struct {
 		ID        uuid.UUID `json:"id"`
@@ -26,9 +29,28 @@ func (cfg *apiConfig) handleUsersCreate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	user, err := cfg.dbQueries.CreateUser(r.Context(), params.Email)
+	passwordHash, err := auth.HashPassword(params.Password)
 	if err != nil {
-		respondWithError(w, http.StatusInternalServerError, "Couldn't create user", err)
+		respondWithError(
+			w, 
+			http.StatusInternalServerError, 
+			"Couldn't hash user password", 
+			err,
+		)
+		return
+	}
+
+	user, err := cfg.dbQueries.CreateUser(r.Context(), database.CreateUserParams{
+		Email:          params.Email,
+		HashedPassword: passwordHash,
+	})
+	if err != nil {
+		respondWithError(
+			w, 
+			http.StatusInternalServerError, 
+			"Couldn't create user", 
+			err,
+		)
 		return
 	}
 
